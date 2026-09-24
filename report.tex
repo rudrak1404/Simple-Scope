@@ -1,0 +1,140 @@
+\documentclass[12pt, a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{geometry}
+\geometry{margin=1in}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{parskip}
+\usepackage{float}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{caption}
+
+\setstretch{1.15}
+
+\title{\textbf{Comprehensive Project Report: SimpleScope}\\
+\large Applied Embedded Systems Architecture and Signal Acquisition\\
+using the STM32F429 Discovery Kit}
+\author{}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This comprehensive report details the theoretical foundations, architectural design, and practical firmware implementation of SimpleScope, a 2-channel digital oscilloscope developed for the STM32F429I-DISC1 microcontroller evaluation board. Operating within the constraints of an embedded environment requires deep synchronization between core processor execution and peripheral subsystems. This project heavily leverages fundamental embedded system concepts, including deterministic hardware timing, continuous discrete-time sampling via Successive Approximation Register (SAR) Analog-to-Digital Converters (ADCs), Direct Memory Access (DMA) for CPU offloading, and interrupt-driven asynchronous state machines. By migrating legacy measurement concepts into a modernized, software-defined architecture utilizing hardware abstraction layers, SimpleScope provides a robust, interactive, educational platform capable of simultaneous sampling at up to 1 Mega-Sample per second (MS/s) across two analog channels, complete with an independent graphical user interface and integrated touch support.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+\section{Introduction}
+Digital storage oscilloscopes (DSOs) are indispensable instruments in modern electronics design, intended to visualize varying electrical voltages continuously over time. The SimpleScope project is designed to bridge the gap between theoretical signal processing concepts and practical embedded firmware engineering. 
+
+Rather than deploying an operating system to manage the instrument, SimpleScope relies entirely on a "bare-metal" embedded application loop. This approach introduces strict timing constraints and hardware interdependencies, providing a rich framework for exploring the ARM Cortex-M4 architecture found within the STM32F429ZIT6 microcontroller. By mapping real-world physical properties (voltage and time) into purely mathematical digital constructs stored in volatile memory, the system provides a comprehensive lesson in mixed-signal design, memory arbitration, and peripheral synchronization.
+
+\section{Theoretical Background and Embedded Concepts}
+To successfully digitize, analyze, and display analog signals in real-time, SimpleScope employs several foundational embedded concepts. Understanding the underlying physics and computing architectures is vital to interpreting the software decisions made throughout the project.
+
+\subsection{Discrete-Time Signal Acquisition and Sampling Theory}
+Unlike analog oscilloscopes that use cathode-ray tubes to draw continuous waveforms, a digital oscilloscope must quantize the signal in both time and amplitude. 
+\begin{itemize}
+    \item \textbf{Time Quantization (Sampling):} The continuous signal is converted into a sequence of discrete data points spaced at a constant interval, denoted as the sampling period ($T_s$). The sampling rate ($f_s = 1/T_s$) directly dictates the maximum representable frequency of the hardware. According to the Nyquist-Shannon sampling theorem, the target signal must not exceed the Nyquist limit ($f_s/2$). If analog frequencies greater than the Nyquist limit are sampled, the system suffers from \textit{aliasing}, rendering the reconstructed signal invalid.
+    \item \textbf{Amplitude Quantization:} Once sampled in time, the instant voltage must be converted into a discrete digital value. SimpleScope utilizes a 12-bit ADC, meaning the continuous voltage span from 0V to 3.3V is partitioned into $2^{12} = 4096$ distinct steps. The resulting resolution is $\frac{3.3\text{V}}{4096} \approx 0.805 \text{ mV}$ per least significant bit (LSB).
+\end{itemize}
+
+\subsection{Microcontroller Architecture and Memory Hierarchies}
+The STM32F429 is built around an ARM Cortex-M4 processing core implementing a Harvard architecture. This architecture natively separates instruction execution paths from data memory buses. In SimpleScope, this bus matrix allows the DMA controller (acting as a secondary bus master) to transport massive arrays of ADC samples across the Advanced High-performance Bus (AHB) matrix into the internal SRAM without halting or stalling the CPU, which is simultaneously fetching instructions from the embedded Flash memory to execute the graphical layout routines.
+
+\subsection{Direct Memory Access (DMA) and Bus Arbitration}
+In naive embedded designs, data acquisition is handled through CPU polling or repetitive interrupt generation. For instance, receiving 1,000,000 samples per second would trigger 1 million interrupts, completely overwhelming the Cortex-M4 and resulting in immediate task starvation and lost samples (jitter). 
+
+DMA is the applied solution to this embedded bottleneck. The DMA controller is an autonomous hardware block that facilitates memory-to-peripheral, peripheral-to-memory, and memory-to-memory transfers independently of the Arithmetic Logic Unit (ALU). By utilizing DMA, SimpleScope achieves true hardware parallelism.
+
+\section{Hardware Configuration and Interfacing}
+Operating at a system clock frequency of $180\text{ MHz}$, the system provides substantial computational overhead. The peripheral clocks are scaled appropriately: the APB2 bus driving the ADCs runs at $90\text{ MHz}$, while the APB1 bus driving the timers operates simultaneously.
+
+\subsection{Analog Front-End Pin Definitions}
+The system defines dedicated General-Purpose Input/Output (GPIO) pins to handle high-speed analog and digital signaling:
+\begin{itemize}
+    \item \textbf{Channel 1 (CH1):} Pin \texttt{PA5} connects directly to ADC1 Channel 5. To preserve processor safety, the signal must be constrained between the AGND (Analog Ground) and VDDA (Analog Reference) potentials, nominally $0\text{V}$ and $3.3\text{V}$.
+    \item \textbf{Channel 2 (CH2):} Pin \texttt{PA7} maps to ADC2 Channel 7, operating under identical electrical constraints.
+    \item \textbf{Internal Test Oscillator:} Pin \texttt{PB2} functions as a utility output, toggling a 500 Hz deterministic square wave using a software timer toggle. This allows users to test the capacitive probes and verify system triggering logic autonomously without requiring an external lab function generator.
+\end{itemize}
+
+\subsection{Graphical and Touch Controller Subsystems}
+\begin{itemize}
+    \item \textbf{LCD Screen:} The hardware integrates a 2.4-inch thin-film-transistor (TFT) liquid crystal display driven by the ILI9341 controller. Unlike character LCDs, this display requires the microcontroller to define states for individual pixels. 
+    \item \textbf{Capacitive Touch:} An STMPE811 touch controller manages the physical analog touch signals, digitizing the XY spatial coordinates and translating them over an $I^2C$ serial bus back to the primary processor.
+\end{itemize}
+
+\section{Firmware Subsystems and Software Architecture}
+To achieve high modularity and maintainability, the codebase abstracts complex register configurations through the ST Hardware Abstraction Layer (HAL). This design isolates the oscilloscope logic (housed in \texttt{oscilloscope.c}) from system-specific boot code arrays.
+
+\subsection{Deterministic Timebase via Hardware Timers}
+Software delays (e.g., executing "NOP" no-operation loops) are highly volatile in embedded systems due to pipeline flushes and sudden interrupt context switches. To guarantee absolute rigid spacing between signal samples ($T_s$), the ADC conversion must be hardware-driven.
+
+SimpleScope employs Hardware Timer 2 (\texttt{TIM2}) as the master pacing clock. Operating from the 90 MHz APB1 peripheral bus, the software dynamically modulates two key 32-bit registers based on the user's selected Time/Division menu setting:
+\begin{enumerate}
+    \item \textbf{Prescaler (PSC):} Divides the raw 90 MHz bus clock down to a manageable counting velocity.
+    \item \textbf{Auto-Reload Register (ARR):} Determines the upper limit of the timer count. Upon reaching this ceiling, the timer generates a physical Update Event (TRGO - Trigger Output) into the silicon backplane before resetting to zero.
+\end{enumerate}
+This update event directly strikes the ADC start registers, completely bypassing software latencies. For a timebase of $500\text{ }\mu\text{s/div}$, the system targets $50\text{ kHz}$, manipulating the mathematical relationship: $f_{update} = \frac{f_{clock}}{(PSC+1)(ARR+1)}$.
+
+\subsection{Synchronous Dual-Channel SAR ADC Configuration}
+The STM32 architecture features Successive Approximation Register (SAR) ADCs. An internal digital-to-analog converter (DAC) rapidly guesses the input voltage, utilizing algorithmic binary search patterns driven by a comparator.
+
+In SimpleScope, ADC1 acting as the "Master" and ADC2 acting as the "Slave" are chained together in a Simultaneous Multi-mode Configuration. Every time the \texttt{TIM2} TRGO event fires, both ADC modules instantly sample the signal on \texttt{PA5} and \texttt{PA7} at the exact same physical nanosecond. This ensures there is strictly zero phase delay between Channel 1 and Channel 2, a critical requirement for observing correlated phase shifts in electronic circuits. 
+Upon completion of the 12-bit binary search, the hardware packs the two 16-bit half-words into a single 32-bit destination register.
+
+\subsection{Circular DMA and Interrupt Execution (NVIC)}
+The \texttt{DMA2\_Stream0} peripheral constantly monitors the ADC1 data register. Upon observing new data, the DMA physically steals a clock cycle on the bus matrix and transfers the 32-bit data payload into \texttt{adc\_buffer}, an array declared in software mapping to core RAM.
+
+The DMA stream is instantiated in \textbf{Circular Mode}. The system demands 600 total samples. Upon reaching sample index 599, the hardware pointer automatically wraps backward to index 0, guaranteeing the oscilloscope never stops "seeing" the physical signal, even while the CPU is busy updating the graphics array.
+
+\subsection{Interrupt Context Prioritization}
+To inform the CPU of the ongoing data transfer without requiring manual polling, the Nested Vectored Interrupt Controller (NVIC) leverages two critical DMA milestones:
+\begin{enumerate}
+    \item \textbf{Half-Transfer Interrupt (HT):} Triggered when index 299 is resolved. 
+    \item \textbf{Transfer-Complete Interrupt (TC):} Triggered when index 599 is resolved.
+\end{enumerate}
+When these interrupts fire, the processor saves its current state (stacking registers \texttt{R0-R3, R12, LR, PC, xPSR}) and executes the trigger evaluation engine. This context switch occurs in a matter of clock cycles, enforcing system responsiveness.
+
+\section{Real-Time Trigger Engine Logic}
+Viewing a continuous, rapidly shifting AC signal natively produces an unintelligible blur on an LCD due to random rendering overlap. A trigger system solves this by stabilizing the display relative to a specific voltage threshold event on the signal itself.
+
+\subsection{Event Edge Detection Algorithms}
+Inside the DMA Interrupt Service Routine (ISR), the CPU executes numerical threshold testing. 
+For \textit{Rising Edge} detection, the software iterates through the designated half of the raw \texttt{adc\_buffer}. It evaluates the mathematical operator:
+$$ \text{If } (\text{sample}[i-1] < \text{Level}) \text{ AND } (\text{sample}[i] \ge \text{Level}) \rightarrow \text{Trigger Found} $$
+Where "Level" corresponds to the user-designated voltage trigger point. This algorithmic traversal translates continuous physical measurements into discrete logical events.
+
+\subsection{Window Selection and Render Staging}
+Once the trigger boolean is satisfied, the system ceases \texttt{TIM2} progression. The exact index $i$ representing the trigger zero-crossing becomes the anchor point. SimpleScope mathematically extracts an arbitrary 300-sample wide "window" clustered symmetrically around that zero-crossing index. This subarray is replicated from the volatile DMA target into a stable \texttt{display\_buf} structured memory sequence, freeing the DMA to resume sampling while the graphics core processes the data for horizontal screen projection.
+
+\section{Human-Machine Interface and Graphics Interpolation}
+SimpleScope rejects archaic physical potentiometers and implements an embedded Human-Machine Interface (HMI) built entirely within an application loop operating cyclically at approximately $50\text{ ms} (20\text{ Hz}$).
+
+\subsection{Graphics RAM and Reticle Matrix Transformations}
+To display a signal, internal voltage units must trace to Cartesian coordinate pixels. 
+The algorithm loops through the 300 chronological points logged in \texttt{display\_buf}. Given that a 12-bit ADC provides integers spanning $0...4095$, the scaling subsystem normalizes the values by evaluating the defined volts-per-division integer ratio:
+$$ Pixel_{Y} = \left(\frac{\text{GridSpacing} \times 3.3V}{4095 \times \text{VoltsPerDiv}}\right) \times ADC_{val} $$
+The software then utilizes standard graphic abstraction techniques (Bresenham's algorithms integrated in the \texttt{ub\_lib} layer) to draw linear geometric vectors between point $(x, y_1)$ and $(x+1, y_2)$. To delineate scope boundaries visually, the software generates deterministic dotted grids delineating standard CRT-style reticles, enforcing user spatial perception of scale.
+
+\subsection{Capacitive State Machine Handling}
+The STMPE811 capacitive peripheral uses continuous I2C polling mapped into geometric bounding-box hierarchies. Instead of utilizing dedicated interface buttons, logic separates the absolute matrix coordinates:
+\begin{itemize}
+    \item \textbf{Top Bar Header}: $(X > 240, Y \in \text{Limits})$. Captures touches dictacting scaling mechanisms. Registers act dynamically.
+    \item \textbf{Grid Surface Adjustment}: Touching the reticle geometry shifts abstract integer values driving visual elevation offsets (Trace Y-axis translation) or fine-tuning the aforementioned Trigger Level threshold numerical variable.
+\end{itemize}
+Debouncing constraints are managed loosely using state transition delays inherent to the $50\text{ ms}$ processing schedule loop, naturally avoiding electrical chatter issues found in raw GPIO physical tact switches.
+
+\section{Conclusions}
+The SimpleScope project represents a highly comprehensive summation of modern embedded design techniques. Through tightly coupled orchestration of core ARM processor resources against powerful, standalone hardware peripherals (ADCs, Timers, DMA controllers), the system achieves true high-reliability parallelism previously impossible in simple bare-loop structures. Abstract signal theory intersects perfectly with deterministic C-code mechanics to yield an intuitive, portable diagnostic appliance. By migrating traditional measurement methodologies into advanced computational states, SimpleScope accurately portrays the underlying power of autonomous embedded firmware infrastructures.
+
+\end{document}

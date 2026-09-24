@@ -1,0 +1,5 @@
+../Drivers/ub_lib/inc/stm32_ub_led.c:38:6:UB_Led_Init	4	static
+../Drivers/ub_lib/inc/stm32_ub_led.c:46:6:UB_Led_Off	16	static
+../Drivers/ub_lib/inc/stm32_ub_led.c:54:6:UB_Led_On	16	static
+../Drivers/ub_lib/inc/stm32_ub_led.c:62:6:UB_Led_Toggle	16	static
+../Drivers/ub_lib/inc/stm32_ub_led.c:70:6:UB_Led_Switch	16	static

@@ -1,0 +1,4 @@
+../Drivers/ub_lib/src/stm32_ub_font.c:29:6:UB_Font_DrawChar	10
+../Drivers/ub_lib/src/stm32_ub_font.c:88:6:UB_Font_DrawString	4
+../Drivers/ub_lib/src/stm32_ub_font.c:116:6:UB_Font_DrawChar32	12
+../Drivers/ub_lib/src/stm32_ub_font.c:178:6:UB_Font_DrawString32	4

@@ -1,0 +1,9 @@
+../Drivers/ub_lib/src/stm32_ub_touch_stmpe811.c:47:13:UB_Touch_Init	2
+../Drivers/ub_lib/src/stm32_ub_touch_stmpe811.c:78:13:UB_Touch_Read	10
+../Drivers/ub_lib/src/stm32_ub_touch_stmpe811.c:127:6:P_Touch_Reset	3
+../Drivers/ub_lib/src/stm32_ub_touch_stmpe811.c:141:9:P_Touch_FnctCmd	5
+../Drivers/ub_lib/src/stm32_ub_touch_stmpe811.c:163:6:P_Touch_Config	11
+../Drivers/ub_lib/src/stm32_ub_touch_stmpe811.c:198:9:P_Touch_IOAFConfig	5
+../Drivers/ub_lib/src/stm32_ub_touch_stmpe811.c:219:17:P_Touch_Read_X	4
+../Drivers/ub_lib/src/stm32_ub_touch_stmpe811.c:248:17:P_Touch_Read_Y	3
+../Drivers/ub_lib/src/stm32_ub_touch_stmpe811.c:270:10:P_Touch_Read_16b	3

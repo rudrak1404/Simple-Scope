@@ -1,0 +1,13 @@
+../Drivers/ub_lib/src/stm32_ub_graphic2d.c:35:6:UB_Graphic2D_ClearScreenDMA	24	static
+../Drivers/ub_lib/src/stm32_ub_graphic2d.c:46:6:UB_Graphic2D_DrawPixelNormal	16	static
+../Drivers/ub_lib/src/stm32_ub_graphic2d.c:64:6:UB_Graphic2D_DrawLineNormal	56	static
+../Drivers/ub_lib/src/stm32_ub_graphic2d.c:127:6:DMA2D_FillRect	32	static
+../Drivers/ub_lib/src/stm32_ub_graphic2d.c:161:6:UB_Graphic2D_DrawStraightDMA	32	static
+../Drivers/ub_lib/src/stm32_ub_graphic2d.c:217:6:UB_Graphic2D_DrawRectDMA	40	static
+../Drivers/ub_lib/src/stm32_ub_graphic2d.c:259:6:UB_Graphic2D_DrawFullRectDMA	40	static
+../Drivers/ub_lib/src/stm32_ub_graphic2d.c:303:6:UB_Graphic2D_DrawCircleNormal	40	static
+../Drivers/ub_lib/src/stm32_ub_graphic2d.c:344:6:UB_Graphic2D_DrawFullCircleDMA	64	static
+../Drivers/ub_lib/src/stm32_ub_graphic2d.c:427:6:UB_Graphic2D_CopyImgDMA	48	static
+../Drivers/ub_lib/src/stm32_ub_graphic2d.c:481:6:UB_Graphic2D_Copy1DMA	16	static
+../Drivers/ub_lib/src/stm32_ub_graphic2d.c:511:6:UB_Graphic2D_Copy2DMA	24	static
+../Drivers/ub_lib/src/stm32_ub_graphic2d.c:546:9:P_Graphic2D_sgn	16	static
